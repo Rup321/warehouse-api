@@ -80,8 +80,28 @@ python manage.py test
 
 17 tests covering load/unload success and conflict paths, role permission denial, and auth. All passing as of this commit.
 
-## Known limitations / deployment notes
+## Hosting (Render)
 
-- SQLite is used for local evaluation (`SQLITE_PATH`). A hosted deployment should point at a persistent managed database (e.g. a free-tier Postgres instance) rather than an ephemeral filesystem — not yet configured here; see the UI repo's `README.md` for current hosting status.
+`render.yaml` defines a free Render web service plus a free Render-managed Postgres database. To deploy:
+
+1. Push this repo to GitHub (already done for the submission).
+2. On [render.com](https://render.com), **New → Blueprint**, point it at this repo. Render reads `render.yaml` and provisions both the web service and the database together.
+3. After the first deploy, set the three `EVAL_*_PASSWORD` values in the service's Environment tab (marked `sync: false` in `render.yaml` so they're never committed) — pick disposable passwords, 12-128 chars, no whitespace.
+4. Once the UI is deployed (see its README), update `CORS_ALLOWED_ORIGINS` on this service to the real UI origin and redeploy.
+5. `start.sh` runs `migrate` and `seed_demo` on every boot — safe to redeploy repeatedly; `seed_demo` never duplicates data.
+
+### Local vs. hosted — material differences
+
+| | Local evaluation | Hosted (Render) |
+| --- | --- | --- |
+| Database | SQLite file at `SQLITE_PATH` | Managed Postgres, via `DATABASE_URL` (takes priority over `SQLITE_PATH` when set) |
+| Static files | Served by `runserver` directly | Collected by `collectstatic` and served via WhiteNoise (`start.sh` runs this on boot) |
+| Process model | `runserver` (dev server, single-threaded) | `gunicorn` (production WSGI server) |
+| TLS | None (plain HTTP on 127.0.0.1) | Terminated by Render's proxy; `SECURE_PROXY_SSL_HEADER` tells Django to trust `X-Forwarded-Proto` |
+| Cold starts | None | Render's free web service spins down after ~15 min idle; first request after that takes ~30-60s |
+| Free Postgres lifetime | N/A | Render's free database is deleted after 30 days — fine for this submission's ~2-week evaluation window, but not for long-term use |
+
+## Known limitations
+
 - No rate limiting or audit log export is implemented beyond the `PalletMovement` table.
 - `createsuperuser` is **not** part of the role workflow — all demo/admin accounts should be created via `seed_demo` or the `/api/users/` endpoint so they get a `UserProfile` with a role.
