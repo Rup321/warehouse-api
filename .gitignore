@@ -6,3 +6,4 @@ db.sqlite3-journal
 .env
 *.egg-info/
 staticfiles/
+.pytest_cache/
